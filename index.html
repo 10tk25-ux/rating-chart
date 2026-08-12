@@ -57,6 +57,22 @@
              "ブロックが全て実行済みなら、原因はサーバー応答（承認）側です。</div>");
     }
     h.push("<hr style='border:0;border-top:1px solid #2a423c;margin:12px 0'>");
+    h.push("<div style='font-weight:700'>横はみ出しの検査</div>");
+    var vw = document.documentElement.clientWidth;
+    h.push("<div>画面幅 " + vw + " / 文書幅 " + document.documentElement.scrollWidth + "</div>");
+    var all = document.body.getElementsByTagName("*"), wide = [];
+    for (var j = 0; j < all.length && wide.length < 8; j++){
+      var r = all[j].getBoundingClientRect();
+      if (r.width > 0 && (r.right > vw + 1 || r.left < -1)){
+        var cls = (typeof all[j].className === "string" && all[j].className) ? "." + all[j].className.split(" ")[0] : "";
+        wide.push(all[j].tagName.toLowerCase() + (all[j].id ? "#" + all[j].id : "") + cls +
+                  "  [" + Math.round(r.left) + " 〜 " + Math.round(r.right) + "]");
+      }
+    }
+    h.push(wide.length
+      ? "<div style='color:#ff8a75;white-space:pre-wrap'>" + esc(wide.join("\n")) + "</div>"
+      : "<div>はみ出している要素はありません</div>");
+    h.push("<hr style='border:0;border-top:1px solid #2a423c;margin:12px 0'>");
     h.push("<div>google.script.run: " +
       ((typeof google !== "undefined" && google.script && google.script.run) ? "あり" : "<b>なし</b>") + "</div>");
     h.push("<div style='margin-top:16px'><button onclick='location.reload()' " +
@@ -156,7 +172,10 @@ const CONFIG = {
 }
 
 *{box-sizing:border-box;}
+html{overflow-x:clip;}
+img,svg,video,table{max-width:100%;}
 body{
+  width:100%;overflow-x:clip;overscroll-behavior-x:none;
   margin:0;background:var(--paper);color:var(--ink);
   font-family:var(--sans);font-size:15px;line-height:1.65;
   -webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;
@@ -165,9 +184,10 @@ button,input,select,textarea{font:inherit;color:inherit;}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px;}
 @media (prefers-reduced-motion: reduce){*{transition:none !important;animation:none !important;}}
 
-#app{max-width:480px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;background:var(--paper);}
+#app{width:100%;max-width:480px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;background:var(--paper);}
 
 .topbar{
+  transform:translateZ(0);
   position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;
   padding:10px var(--pad);
   background:color-mix(in srgb, var(--paper) 88%, transparent);
@@ -186,6 +206,7 @@ main{flex:1;padding:0 var(--pad) calc(var(--tabh) + 28px);}
 .view{display:none;} .view.on{display:block;}
 
 .tabbar{
+  transform:translateZ(0);
   position:fixed;left:0;right:0;bottom:0;z-index:30;max-width:480px;margin:0 auto;
   display:grid;grid-template-columns:repeat(2,1fr);
   background:color-mix(in srgb, var(--paper) 92%, transparent);
@@ -199,7 +220,7 @@ main{flex:1;padding:0 var(--pad) calc(var(--tabh) + 28px);}
 
 .fab{
   position:fixed;z-index:35;cursor:pointer;border:0;
-  right:max(16px, calc((100vw - 480px)/2 + 16px));
+  right:max(16px, calc(50% - 224px));   /* 100vw を使わない。fixed の % は視覚領域基準 */
   bottom:calc(var(--tabh) + 18px + env(safe-area-inset-bottom));
   width:58px;height:58px;border-radius:50%;
   background:var(--accent);color:var(--accent-on);
@@ -366,7 +387,7 @@ table.cmp tbody tr:last-child td,table.cmp tbody tr:last-child th{border-bottom:
 .trow .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .trow .ct{font-family:var(--mono);font-size:11px;color:var(--ink3);}
 .trow[aria-current="true"]{border-color:var(--accent);background:var(--accent-fill);}
-.note{font-size:12px;line-height:1.75;color:var(--ink2);margin:8px 0 0;}
+.note{overflow-wrap:anywhere;font-size:12px;line-height:1.75;color:var(--ink2);margin:8px 0 0;}
 .note b{color:var(--ink);font-weight:600;}
 hr.hr{height:1px;background:var(--rule);margin:22px 0;border:0;}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--rule);font-size:13.5px;}
@@ -374,7 +395,7 @@ hr.hr{height:1px;background:var(--rule);margin:22px 0;border:0;}
 .kv .k{color:var(--ink2);}
 .kv .v{font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:600;}
 
-.toast{position:fixed;left:50%;bottom:calc(var(--tabh) + 20px);transform:translate(-50%,14px);z-index:60;background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:90vw;text-align:center;}
+.toast{position:fixed;left:50%;bottom:calc(var(--tabh) + 20px);transform:translate(-50%,14px);z-index:60;background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:min(92%, 420px);text-align:center;}
 .toast.on{opacity:1;transform:translate(-50%,0);}
 
 /* -- boot / error --------------------------------------- */
@@ -490,12 +511,12 @@ hr.hr{height:1px;background:var(--rule);margin:22px 0;border:0;}
 </div>
 
 <div class="toast" id="toast"></div>
-<div id="boot"><div class="m">読み込んでいます…</div><div class="bstamp">build 20260812T133445Z</div></div>
+<div id="boot"><div class="m">読み込んでいます…</div><div class="bstamp">build 20260812T140024Z</div></div>
 
 
 <script>
 "use strict";
-window.__BUILD_BODY__ = "20260812T133445Z";
+window.__BUILD_BODY__ = "20260812T140024Z";
 window.__ok = window.__ok || [];
 window.__ok.push("stamp");
 </script>
@@ -539,54 +560,94 @@ const CELL_MAX = 45000;
 
 let _token = null, _tokenExp = 0, _me = "", _tokenClient = null;
 const TOK_KEY = "polyChart.tok";
+const GRANT_KEY = "polyChart.granted";
 
 function tokenAlive(){ return !!_token && Date.now() < _tokenExp - 60000; }
 
-/* トークンは sessionStorage にだけ置く。タブを閉じれば消える（共用端末対策）。 */
+/* トークンは localStorage に置く。ただしGoogleの仕様で寿命は1時間なので、
+   端末を他人に渡す可能性があるときは設定画面の「ログアウト」で消せるようにしてある。 */
 function restoreToken(){
   try {
-    const s = JSON.parse(sessionStorage.getItem(TOK_KEY) || "null");
+    const s = JSON.parse(localStorage.getItem(TOK_KEY) || "null");
     if (s && s.t && Date.now() < s.e - 60000){ _token = s.t; _tokenExp = s.e; _me = s.m || ""; return true; }
   } catch (e) {}
   return false;
 }
 function saveToken(){
-  try { sessionStorage.setItem(TOK_KEY, JSON.stringify({ t:_token, e:_tokenExp, m:_me })); } catch (e) {}
+  try {
+    localStorage.setItem(TOK_KEY, JSON.stringify({ t:_token, e:_tokenExp, m:_me }));
+    localStorage.setItem(GRANT_KEY, "1");
+  } catch (e) {}
 }
 function clearToken(){
   _token = null; _tokenExp = 0;
-  try { sessionStorage.removeItem(TOK_KEY); } catch (e) {}
+  try { localStorage.removeItem(TOK_KEY); } catch (e) {}
+}
+function signOut(){
+  clearToken(); _me = "";
+  try { localStorage.removeItem(GRANT_KEY); } catch (e) {}
+}
+function grantedBefore(){
+  try { return localStorage.getItem(GRANT_KEY) === "1"; } catch (e) { return false; }
 }
 
 function gisReady(){
   return typeof google !== "undefined" && google.accounts && google.accounts.oauth2;
 }
 
-function signIn(){
-  return new Promise((resolve, reject) => {
+function tokenClient(){
+  if (!_tokenClient){
+    if (!gisReady()) return null;
+    _tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: CONFIG.CLIENT_ID, scope: SCOPES, callback: function(){}
+    });
+  }
+  return _tokenClient;
+}
+
+/**
+ * トークンを取りに行く。
+ * @param {string} promptMode "" = 必要なら画面を出す / "none" = 画面を出さずに試す
+ * @param {number} timeoutMs  0 なら待ち続ける
+ */
+function requestToken(promptMode, timeoutMs){
+  return new Promise(function (resolve, reject){
     if (!CONFIG.CLIENT_ID || CONFIG.CLIENT_ID.indexOf("ここに") === 0){
       reject(new Error("設定: CLIENT_ID がまだ入っていません")); return;
     }
-    if (!gisReady()){ reject(new Error("Googleのログイン部品を読み込めませんでした")); return; }
+    const tc = tokenClient();
+    if (!tc){ reject(new Error("Googleのログイン部品を読み込めませんでした")); return; }
 
-    if (!_tokenClient){
-      _tokenClient = google.accounts.oauth2.initTokenClient({
-        client_id: CONFIG.CLIENT_ID, scope: SCOPES, callback: function(){}
-      });
-    }
-    _tokenClient.callback = function (resp){
-      if (resp.error){ reject(new Error(resp.error_description || resp.error)); return; }
+    let done = false, timer = null;
+    const finish = function (fn, arg){ if (done) return; done = true; if (timer) clearTimeout(timer); fn(arg); };
+    if (timeoutMs) timer = setTimeout(function (){ finish(reject, new Error("timeout")); }, timeoutMs);
+
+    tc.callback = function (resp){
+      if (resp.error){ finish(reject, new Error(resp.error_description || resp.error)); return; }
       _token = resp.access_token;
       _tokenExp = Date.now() + (Number(resp.expires_in || 3600) * 1000);
-      fetchMe().then(function(){ saveToken(); resolve(); },
-                     function(){ saveToken(); resolve(); });
+      fetchMe().then(function (){ saveToken(); finish(resolve); },
+                     function (){ saveToken(); finish(resolve); });
     };
-    _tokenClient.error_callback = function (err){
-      reject(new Error(err && err.type === "popup_closed"
+    tc.error_callback = function (err){
+      finish(reject, new Error(err && err.type === "popup_closed"
         ? "ログイン画面が閉じられました" : "ログインできませんでした"));
     };
-    _tokenClient.requestAccessToken({ prompt: "" });
+    tc.requestAccessToken({ prompt: promptMode });
   });
+}
+
+/* ボタンを押したときの、画面ありのログイン。 */
+function signIn(){ return requestToken("", 0); }
+
+/**
+ * 画面を出さずにトークンを取り直す試み。
+ * 一度承認していて、かつGoogleにログイン中なら成功する。
+ * サードパーティCookieの制限などで失敗することもあるので、必ずボタンに退避できるようにしておく。
+ */
+function signInSilent(){
+  if (!grantedBefore()) return Promise.reject(new Error("未承認"));
+  return requestToken("none", 6000);
 }
 
 function fetchMe(){
@@ -1754,7 +1815,7 @@ function openSettings(newCat){
     body.append(el("hr","hr"));
     const eb2 = el("div","eyebrow"); eb2.append(el("span",null,"データ")); body.append(eb2);
     body.append(hint(REMOTE
-      ? `データは<b>共有スプレッドシート</b>に保存されます。閲覧できる人は全員が追加・編集できます。${S.me ? "<br>あなた: <b>"+esc(S.me)+"</b>" : ""}`
+      ? `データは<b>共有スプレッドシート</b>に保存されます。閲覧できる人は全員が追加・編集できます。${S.me ? "<br>あなた: <b>"+esc(S.me)+"</b>" : ""}<br>ログイン状態はこの端末に保存されます。人に貸す端末では下の「ログアウト」を押してください。`
       : `<b>お試しモード</b>で動いています。データはこのブラウザの中だけに保存され、他の人とは共有されません。`));
 
     const g2 = el("div"); g2.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px";
@@ -1764,7 +1825,16 @@ function openSettings(newCat){
       try { await navigator.clipboard.writeText(txt); toast("クリップボードにコピーしました"); }
       catch(e){ out.style.display = "block"; out.value = txt; out.select(); toast("手動でコピーしてください"); }
     });
-    g2.append(cp); body.append(g2);
+    g2.append(cp);
+    if (REMOTE){
+      const lo = el("button","btn sm","ログアウト");
+      lo.addEventListener("click", () => {
+        if (!confirm("この端末からログアウトします。次に開くときは、もう一度Googleでログインします。")) return;
+        signOut(); location.reload();
+      });
+      g2.append(lo);
+    }
+    body.append(g2);
     const out = el("textarea","inp"); out.style.display = "none"; out.rows = 6; out.readOnly = true; body.append(out);
 
     /* -- 削除（既存カテゴリのみ） ------------------------- */
@@ -1938,7 +2008,19 @@ function bootSignIn(msg){
   $("#boot").append(e);
 }
 
-if (restoreToken()) pull(true); else bootSignIn("");
+function bootAuth(){
+  /* 1時間以内に開き直したときは、保存してあるトークンでそのまま起動する。 */
+  if (restoreToken()){ pull(true); return; }
+  /* 期限切れでも、承認済みなら画面を出さずに取り直せることがある。 */
+  const m = $("#boot").querySelector(".m");
+  if (m) m.textContent = "ログインを確認しています…";
+  signInSilent().then(() => {
+    if (m) m.textContent = "読み込んでいます…";
+    pull(true);
+  }).catch(() => bootSignIn(""));
+}
+
+bootAuth();
 window.__ok.push(24);
 </script>
 
