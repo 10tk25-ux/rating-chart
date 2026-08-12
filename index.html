@@ -100,7 +100,7 @@
      ============================================================ -->
 <script>
 const CONFIG = {
-  CLIENT_ID: "1066627154872-3thmng1e67maoiru43k8us2k6sd4pj4e.apps.googleusercontent.com",
+  CLIENT_ID: "ここにクライアントIDを貼る.apps.googleusercontent.com",
   SHEET_ID:  "1PiuyL5krNim6yuwm4A2_DESXOvgoTECrLrsU4ee0i7Q"
 };
 </script>
@@ -358,6 +358,9 @@ table.cmp tbody tr:last-child td,table.cmp tbody tr:last-child th{border-bottom:
 .axrow .rm{width:34px;height:34px;flex:none;border:1px solid var(--rule);background:var(--plate);border-radius:8px;color:var(--danger);cursor:pointer;}
 .axrow .unit{flex:none;width:60px;text-align:center;font-size:13px;}
 .axrow .tag{flex:none;width:60px;text-align:center;font-size:10.5px;letter-spacing:.08em;color:var(--ink3);border:1px dashed var(--rule2);border-radius:8px;padding:6px 0;}
+.axrow input::placeholder,.inp::placeholder{color:var(--ink3);opacity:.7;}
+.axrow input.bad,.inp.bad{border-color:var(--danger);background:var(--danger-fill,transparent);}
+.savebar{position:sticky;bottom:0;z-index:3;margin-top:18px;padding:12px 0 calc(10px + env(safe-area-inset-bottom));background:var(--paper);border-top:1px solid var(--rule);}
 .tlist{display:flex;flex-direction:column;gap:6px;}
 .trow{display:flex;align-items:center;gap:8px;background:var(--plate);border:1px solid var(--rule);border-radius:11px;padding:9px 12px;cursor:pointer;}
 .trow .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -487,12 +490,12 @@ hr.hr{height:1px;background:var(--rule);margin:22px 0;border:0;}
 </div>
 
 <div class="toast" id="toast"></div>
-<div id="boot"><div class="m">読み込んでいます…</div><div class="bstamp">build 20260811T093737Z</div></div>
+<div id="boot"><div class="m">読み込んでいます…</div><div class="bstamp">build 20260812T133010Z</div></div>
 
 
 <script>
 "use strict";
-window.__BUILD_BODY__ = "20260811T093737Z";
+window.__BUILD_BODY__ = "20260812T133010Z";
 window.__ok = window.__ok || [];
 window.__ok.push("stamp");
 </script>
@@ -519,7 +522,10 @@ const todayStr = () => { const d = new Date(), p = n => String(n).padStart(2,"0"
    =================================================================== */
 
 const REMOTE = true;
-const SCOPES = "https://www.googleapis.com/auth/spreadsheets email";
+/* コンソールの Data Access タブで追加するスコープと同じもの。
+   （email という短縮名でも通るが、画面の表記に合わせて完全形で書いている） */
+const SCOPES = "https:" + "//www.googleapis.com/auth/spreadsheets"
+             + " https:" + "//www.googleapis.com/auth/userinfo.email";
 const SH_CAT = "categories", SH_REC = "records";
 const CAT_HEAD = ["id", "name", "scaleMax", "axes", "fields"];
 const REC_HEAD = ["id", "categoryId", "name", "date", "scaleMax", "scores", "values", "photoId", "memo", "updatedBy", "updatedAt"];
@@ -1321,6 +1327,7 @@ $("#cp-avg").addEventListener("click", () => { cmpAvg = !cmpAvg; renderCompare()
 
 // sheets
 let sheetOpen = false;
+let sheetGuard = null;   /* 未保存のときに閉じてよいか尋ねる関数。openSheet ごとに設定する。 */
 window.__ok.push(14);
 </script>
 
@@ -1328,14 +1335,20 @@ window.__ok.push(14);
 "use strict";
 /* block 15 */
 function openSheet(title, build){
+  sheetGuard = null;
   $("#sheetTitle").textContent = title;
   const body = $("#sheetBody"); body.innerHTML = ""; body.scrollTop = 0;
   build(body);
   $("#scrim").classList.add("on"); $("#sheet").classList.add("on"); sheetOpen = true;
 }
-function closeSheet(){ $("#scrim").classList.remove("on"); $("#sheet").classList.remove("on"); sheetOpen = false; }
-$("#scrim").addEventListener("click", closeSheet);
-$("#sheetClose").addEventListener("click", closeSheet);
+/* force=true でガードを無視して閉じる。イベントハンドラは () => closeSheet() で呼ぶこと。 */
+function closeSheet(force){
+  if (!force && typeof sheetGuard === "function" && !sheetGuard()) return;
+  sheetGuard = null;
+  $("#scrim").classList.remove("on"); $("#sheet").classList.remove("on"); sheetOpen = false;
+}
+$("#scrim").addEventListener("click", () => closeSheet());
+$("#sheetClose").addEventListener("click", () => closeSheet());
 document.addEventListener("keydown", e => { if (e.key === "Escape" && sheetOpen) closeSheet(); });
 
 let toastT;
@@ -1343,6 +1356,12 @@ function toast(msg){ const t = $("#toast"); t.textContent = msg; t.classList.add
 function hint(html){ const p = el("p","note"); p.innerHTML = html; return p; }
 
 /* 書き込みを一本化。失敗しても画面を壊さない。 */
+window.__ok.push(15);
+</script>
+
+<script>
+"use strict";
+/* block 16 */
 function mutate(fn, okMsg){
   if (busy) return Promise.resolve(false);
   busy = true; $("#refresh").classList.add("spin");
@@ -1356,12 +1375,6 @@ function mutate(fn, okMsg){
     return false;
   }).then(ok => { busy = false; $("#refresh").classList.remove("spin"); return ok; });
 }
-window.__ok.push(15);
-</script>
-
-<script>
-"use strict";
-/* block 16 */
 function shortErr(e){ const m = (e && (e.message || e.toString())) || "不明なエラー"; return clip(String(m), 60); }
 
 /* -- 記録の詳細・編集 ----------------------------------- */
@@ -1461,29 +1474,25 @@ function openDetail(rec){
 }
 
 /* -- カテゴリ切替 --------------------------------------- */
-/** 新しいカテゴリを作る。名前だけ聞いて、あとは空の雛形（項目1/2/3・価格）で作成する。 */
+/** 新しいカテゴリを作る。名前だけ聞いて、設定画面を「未保存」の状態で開く。
+    実際に保存されるのは、設定画面で「このカテゴリを作る」を押したときだけ。 */
 window.__ok.push(17);
 </script>
 
 <script>
 "use strict";
 /* block 18 */
-function createCategory(onDone){
+function createCategory(){
   const name = prompt("カテゴリ名（例: ラーメン、カフェ、映画など）", "");
   if (!name || !name.trim()) return;
-  const c = { id: uid("c"), name: name.trim(), scaleMax: 5,
-    axes: ["項目1","項目2","項目3"].map((l,i)=>({ id: uid("x"), label: l, order: i, archived: false })),
-    fields: [{ id: uid("f"), label: "価格", type: "number", unit: "円", order: 0, archived: false }] };
-  mutate(() => api.putCategory(c), null).then(ok => {
-    if (!ok) return;
-    activeCat = c.id; draft = null; cmpSel = [];
-    renderAll();
-    if (onDone) onDone();
-    toast("評価項目を決めましょう");
+  openSettings({
+    id: uid("c"), name: name.trim(), scaleMax: 5,
+    axes: [0,1,2].map(i => ({ id: uid("x"), label: "", order: i, archived: false })),
+    fields: [{ id: uid("f"), label: "価格", type: "number", unit: "円", order: 0, archived: false }]
   });
 }
 
-$("#ls-nocat-add").addEventListener("click", () => createCategory(() => openSettings()));
+$("#ls-nocat-add").addEventListener("click", () => createCategory());
 
 $("#catpick").addEventListener("click", () => {
   openSheet("カテゴリを選ぶ", body => {
@@ -1492,13 +1501,13 @@ $("#catpick").addEventListener("click", () => {
       const r = el("div","trow");
       r.setAttribute("aria-current", String(c.id === activeCat));
       r.append(el("div","nm", c.name), el("div","ct", S.records.filter(x=>x.categoryId===c.id).length + "件"));
-      r.addEventListener("click", () => { activeCat = c.id; draft = null; cmpSel = []; closeSheet(); renderAll(); });
+      r.addEventListener("click", () => { activeCat = c.id; draft = null; cmpSel = []; closeSheet(true); renderAll(); });
       list.append(r);
     });
     body.append(list);
 
     const add = el("button","btn wide","＋ 新しいカテゴリを作る"); add.style.marginTop = "14px";
-    add.addEventListener("click", () => createCategory(() => { closeSheet(); openSettings(); }));
+    add.addEventListener("click", () => { closeSheet(true); createCategory(); });
     body.append(add);
     body.append(hint("評価項目は<b>カテゴリごとに独立</b>しています。ジャンルごとに別の物差しを使えます。"));
   });
@@ -1506,70 +1515,108 @@ $("#catpick").addEventListener("click", () => {
 
 /* -- 設定 ----------------------------------------------- */
 $("#gear").addEventListener("click", () => openSettings());
+
+/**
+ * 設定画面。
+ *
+ * 編集はすべて「作業用コピー C」に対して行い、サーバーに送るのは決定ボタンを
+ * 押したときの1回だけ。以前は1操作ごとに保存しており、(1) 保存が重なると
+ * mutate() の busy 判定で後の変更が黙って捨てられ、(2) 保存のたびに
+ * S.categories が丸ごと入れ替わるため画面が握っていたオブジェクトが
+ * 迷子になる、という2つの理由で編集内容が消えていた。
+ *
+ * @param {object} [newCat] 未保存の新規カテゴリ。渡すと新規作成モードになる。
+ */
 window.__ok.push(18);
 </script>
 
 <script>
 "use strict";
 /* block 19 */
-function openSettings(){
-  const C = cat(); if (!C) return;
-  openSheet("設定", body => {
-    const push = () => mutate(() => api.putCategory(C), null);
+function openSettings(newCat){
+  const isNew = !!newCat;
+  const base = newCat || cat();
+  if (!base) return;
+
+  /* 作業用コピー。画面上の編集はここにだけ書き込む。 */
+  const C = JSON.parse(JSON.stringify(base));
+  let dirty = isNew;
+
+  /* グローバルの axes()/fields() は保存済みの状態を指すので、ここでは使わない。 */
+  const myAllAxes   = () => C.axes.slice().sort((a,b) => a.order - b.order);
+  const myAxes      = () => myAllAxes().filter(a => !a.archived);
+  const myAllFields = () => (C.fields || []).slice().sort((a,b) => a.order - b.order);
+  const myFields    = () => myAllFields().filter(f => !f.archived);
+
+  openSheet(isNew ? "新しいカテゴリ" : "設定", body => {
+    let okBtn = null, focusId = null;
+    const touch = () => { dirty = true; if (okBtn) okBtn.disabled = false; };
+
+    /* 未保存のまま閉じようとしたら確認する。 */
+    sheetGuard = () => !dirty || confirm("保存していない変更があります。破棄してよろしいですか？");
 
     const f1 = el("div","field");
     const l1 = el("label",null,"カテゴリ名"); l1.setAttribute("for","st-name");
-    const nm = el("input","inp"); nm.id = "st-name"; nm.value = C.name;
-    nm.addEventListener("change", () => { C.name = nm.value.trim() || "無題"; $("#catName").textContent = C.name; push().then(renderAll); });
+    const nm = el("input","inp"); nm.id = "st-name"; nm.value = C.name; nm.placeholder = "カテゴリ名";
+    nm.addEventListener("input", () => { C.name = nm.value; nm.classList.remove("bad"); touch(); });
     f1.append(l1, nm); body.append(f1);
 
     const f2 = el("div","field");
     const l2 = el("label",null,"評価段階"); l2.setAttribute("for","st-scale");
     const sel = el("select","inp"); sel.id = "st-scale";
-    for (let v = 5; v <= 10; v++){ const o = el("option",null,v+"段階"); o.value = String(v); if (C.scaleMax===v) o.selected = true; sel.append(o); }
-    sel.addEventListener("change", () => {
-      C.scaleMax = +sel.value; draft = null;
-      push().then(() => { renderAll(); toast("過去の採点は元の段階のまま保持し、表示時に換算します"); });
-    });
+    for (let v = 5; v <= 10; v++){
+      const o = el("option",null,v+"段階"); o.value = String(v);
+      if (C.scaleMax === v) o.selected = true;
+      sel.append(o);
+    }
+    sel.addEventListener("change", () => { C.scaleMax = +sel.value; touch(); });
     f2.append(l2, sel); body.append(f2);
+    body.append(hint("段階を変えても、過去の採点は採点時の段階のまま保持され、表示のときに換算されます。"));
 
-    const eb = el("div","eyebrow"); eb.append(el("span",null,`評価項目（${axes().length} / ${MAX_AXES}）`)); body.append(eb);
+    /* -- 評価項目（多角形の頂点） -- */
+    const eb = el("div","eyebrow"); eb.append(el("span",null,"評価項目")); body.append(eb);
     const box = el("div"); body.append(box);
-    const used = id => S.records.some(r => r.categoryId === C.id && r.scores[id] != null);
+    const used = id => S.records.some(r => r.categoryId === C.id && r.scores && r.scores[id] != null);
 
     function drawAxes(){
+      const A = myAxes();
+      eb.firstChild.textContent = `評価項目（${A.length} / ${MAX_AXES}）`;
       box.innerHTML = "";
-      const A = axes();
       A.forEach((a,i) => {
         const r = el("div","axrow");
         const inp = document.createElement("input");
-        inp.value = a.label; inp.setAttribute("aria-label","項目名");
-        inp.addEventListener("change", () => { a.label = inp.value.trim() || "項目"; push().then(renderAll); });
+        inp.value = a.label;
+        inp.placeholder = "新しい項目";
+        inp.setAttribute("aria-label","項目名");
+        inp.addEventListener("input", () => { a.label = inp.value; inp.classList.remove("bad"); touch(); });
         const up = el("button","mv"); up.innerHTML = ICON_UP; up.disabled = i === 0;
-        const dn = el("button","mv"); dn.innerHTML = ICON_DOWN; dn.disabled = i === A.length-1;
-        const swap = j => { const b = A[j], o = a.order; a.order = b.order; b.order = o; drawAxes(); push().then(renderAll); };
+        const dn = el("button","mv"); dn.innerHTML = ICON_DOWN; dn.disabled = i === A.length - 1;
+        const swap = j => { const b = A[j], o = a.order; a.order = b.order; b.order = o; touch(); drawAxes(); };
         up.addEventListener("click", () => swap(i-1));
         dn.addEventListener("click", () => swap(i+1));
-        const rm = el("button","rm"); rm.innerHTML = ICON_X; rm.setAttribute("aria-label", a.label + " を削除");
+        const rm = el("button","rm"); rm.innerHTML = ICON_X; rm.setAttribute("aria-label","この項目を削除");
         rm.addEventListener("click", () => {
           if (A.length <= MIN_AXES){ toast(`項目は${MIN_AXES}つ以上必要です`); return; }
+          const nm2 = String(a.label).trim() || "この項目";
           if (used(a.id)){
-            if (!confirm(`「${a.label}」には採点があります。過去データを守るため非表示にします。`)) return;
+            if (!confirm(`「${nm2}」には採点があります。過去データを守るため非表示にします。`)) return;
             a.archived = true; toast("非表示にしました");
           } else {
-            if (!confirm(`「${a.label}」を削除します。`)) return;
+            if (!confirm(`「${nm2}」を削除します。`)) return;
             C.axes = C.axes.filter(x => x.id !== a.id);
           }
-          draft = null; drawArchived(); drawAxes(); push().then(renderAll);
+          touch(); drawArchived(); drawAxes();
         });
         r.append(inp, up, dn, rm); box.append(r);
+        if (a.id === focusId){ focusId = null; setTimeout(() => inp.focus(), 0); }
       });
       const add = el("button","btn sm","＋ 項目を追加"); add.style.marginTop = "12px";
       add.disabled = A.length >= MAX_AXES;
       add.addEventListener("click", () => {
-        const mx = C.axes.reduce((m,x)=>Math.max(m,x.order), -1);
-        C.axes.push({ id: uid("x"), label: "新しい項目", order: mx+1, archived: false });
-        draft = null; drawAxes(); push().then(renderAll);
+        const mx = C.axes.reduce((m,x) => Math.max(m, x.order), -1);
+        const id = uid("x");
+        C.axes.push({ id: id, label: "", order: mx+1, archived: false });
+        focusId = id; touch(); drawAxes();
       });
       box.append(add);
       if (A.length >= MAX_AXES) box.append(hint(`頂点は${MAX_AXES}つまで。これ以上増やすとスマホの画面でラベルが読めなくなります。`));
@@ -1582,53 +1629,58 @@ function openSettings(){
     const fUsed = id => S.records.some(r => r.categoryId === C.id && r.values && r.values[id] != null && r.values[id] !== "");
 
     function drawFields(){
-      const F = fields();
+      const F = myFields();
       fEb.firstChild.textContent = `情報項目（${F.length} / ${MAX_FIELDS}）`;
       fBox.innerHTML = "";
       F.forEach((f,i) => {
         const r = el("div","axrow");
         const inp = document.createElement("input");
-        inp.value = f.label; inp.setAttribute("aria-label","項目名");
-        inp.addEventListener("change", () => { f.label = inp.value.trim() || "項目"; push().then(renderAll); });
+        inp.value = f.label;
+        inp.placeholder = f.type === "number" ? "新しい数値" : "新しい項目";
+        inp.setAttribute("aria-label","項目名");
+        inp.addEventListener("input", () => { f.label = inp.value; inp.classList.remove("bad"); touch(); });
         r.append(inp);
         if (f.type === "number"){
           const u = document.createElement("input"); u.className = "unit";
           u.value = f.unit || ""; u.placeholder = "単位";
-          u.setAttribute("aria-label", f.label + " の単位");
-          u.addEventListener("change", () => { f.unit = u.value.trim().slice(0,8); push().then(renderAll); });
+          u.setAttribute("aria-label","単位");
+          u.addEventListener("input", () => { f.unit = u.value.slice(0,8); touch(); });
           r.append(u);
         } else {
           r.append(el("span","tag","文字"));
         }
         const up = el("button","mv"); up.innerHTML = ICON_UP; up.disabled = i === 0;
-        const dn = el("button","mv"); dn.innerHTML = ICON_DOWN; dn.disabled = i === F.length-1;
-        const swap = j => { const b = F[j], o = f.order; f.order = b.order; b.order = o; drawFields(); push().then(renderAll); };
+        const dn = el("button","mv"); dn.innerHTML = ICON_DOWN; dn.disabled = i === F.length - 1;
+        const swap = j => { const b = F[j], o = f.order; f.order = b.order; b.order = o; touch(); drawFields(); };
         up.addEventListener("click", () => swap(i-1));
         dn.addEventListener("click", () => swap(i+1));
-        const rm = el("button","rm"); rm.innerHTML = ICON_X; rm.setAttribute("aria-label", f.label + " を削除");
+        const rm = el("button","rm"); rm.innerHTML = ICON_X; rm.setAttribute("aria-label","この項目を削除");
         rm.addEventListener("click", () => {
+          const nm2 = String(f.label).trim() || "この項目";
           if (fUsed(f.id)){
-            if (!confirm(`「${f.label}」には入力があります。過去データを守るため非表示にします。`)) return;
+            if (!confirm(`「${nm2}」には入力があります。過去データを守るため非表示にします。`)) return;
             f.archived = true; toast("非表示にしました");
           } else {
-            if (!confirm(`「${f.label}」を削除します。`)) return;
+            if (!confirm(`「${nm2}」を削除します。`)) return;
             C.fields = (C.fields || []).filter(x => x.id !== f.id);
           }
-          draft = null; drawArchived(); drawFields(); push().then(renderAll);
+          touch(); drawArchived(); drawFields();
         });
         r.append(up, dn, rm);
         fBox.append(r);
+        if (f.id === focusId){ focusId = null; setTimeout(() => inp.focus(), 0); }
       });
 
       const g = el("div"); g.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px";
-      [["number","＋ 数値（価格など）","新しい数値"],["text","＋ 文字（最寄駅など）","新しい項目"]].forEach(([t,lbl,def]) => {
+      [["number","＋ 数値（価格など）"],["text","＋ 文字（最寄駅など）"]].forEach(([t,lbl]) => {
         const b = el("button","btn sm",lbl);
         b.disabled = F.length >= MAX_FIELDS;
         b.addEventListener("click", () => {
           C.fields = C.fields || [];
-          const mx = C.fields.reduce((m,x)=>Math.max(m,x.order), -1);
-          C.fields.push({ id: uid("f"), label: def, type: t, unit: "", order: mx+1, archived: false });
-          draft = null; drawFields(); push().then(renderAll);
+          const mx = C.fields.reduce((m,x) => Math.max(m, x.order), -1);
+          const id = uid("f");
+          C.fields.push({ id: id, label: "", type: t, unit: "", order: mx+1, archived: false });
+          focusId = id; touch(); drawFields();
         });
         g.append(b);
       });
@@ -1640,11 +1692,11 @@ function openSettings(){
     const arcEb = el("div","eyebrow"); arcEb.append(el("span",null,"非表示の項目"));
     const arcBox = el("div");
     function drawArchived(){
-      const arcA = allAxes().filter(a => a.archived);
-      const arcF = allFields().filter(f => f.archived);
+      const arcA = myAllAxes().filter(a => a.archived);
+      const arcF = myAllFields().filter(f => f.archived);
       arcEb.style.display = (arcA.length + arcF.length) ? "" : "none";
       arcBox.innerHTML = "";
-      const redraw = () => { draft = null; drawArchived(); drawAxes(); drawFields(); push().then(renderAll); };
+      const redraw = () => { touch(); drawArchived(); drawAxes(); drawFields(); };
       const row = (label, fn) => {
         const r = el("div","trow"); r.style.cursor = "default";
         r.append(el("div","nm", label));
@@ -1652,49 +1704,86 @@ function openSettings(){
         back.addEventListener("click", fn);
         r.append(back); arcBox.append(r);
       };
-      arcA.forEach(a => row(a.label + "（評価）", () => {
-        if (axes().length >= MAX_AXES){ toast(`表示できる評価項目は${MAX_AXES}つまでです`); return; }
+      arcA.forEach(a => row((String(a.label).trim() || "（名前なし）") + "（評価）", () => {
+        if (myAxes().length >= MAX_AXES){ toast(`表示できる評価項目は${MAX_AXES}つまでです`); return; }
         a.archived = false; redraw();
       }));
-      arcF.forEach(f => row(f.label + "（情報）", () => {
-        if (fields().length >= MAX_FIELDS){ toast(`表示できる情報項目は${MAX_FIELDS}つまでです`); return; }
+      arcF.forEach(f => row((String(f.label).trim() || "（名前なし）") + "（情報）", () => {
+        if (myFields().length >= MAX_FIELDS){ toast(`表示できる情報項目は${MAX_FIELDS}つまでです`); return; }
         f.archived = false; redraw();
       }));
     }
     body.append(arcEb, arcBox);
     drawAxes(); drawFields(); drawArchived();
 
-    body.append(el("hr","hr"));
+    /* -- 決定 -------------------------------------------- */
+    const bar = el("div","savebar");
+    okBtn = el("button","btn primary wide", isNew ? "このカテゴリを作る" : "決定");
+    okBtn.disabled = !dirty;
+    bar.append(okBtn);
+    body.append(bar);
 
+    const markBlank = () => {
+      [box, fBox].forEach(host => host.querySelectorAll("input").forEach(i => {
+        if (!i.classList.contains("unit") && !i.value.trim()) i.classList.add("bad");
+      }));
+    };
+
+    okBtn.addEventListener("click", () => {
+      C.name = String(C.name || "").trim();
+      if (!C.name){ toast("カテゴリ名を入れてください"); nm.classList.add("bad"); nm.focus(); return; }
+      if (myAxes().some(a => !String(a.label).trim())){
+        markBlank(); toast("名前が空の評価項目があります"); return;
+      }
+      if (myFields().some(f => !String(f.label).trim())){
+        markBlank(); toast("名前が空の情報項目があります"); return;
+      }
+      C.axes.forEach(a => { a.label = String(a.label).trim(); });
+      (C.fields || []).forEach(f => { f.label = String(f.label).trim(); f.unit = String(f.unit || "").trim(); });
+
+      okBtn.disabled = true;
+      mutate(() => api.putCategory(C), isNew ? "カテゴリを作りました" : "保存しました").then(ok => {
+        if (!ok){ okBtn.disabled = false; return; }
+        dirty = false;
+        activeCat = C.id; draft = null; cmpSel = [];
+        closeSheet(true); renderAll();
+      });
+    });
+
+    /* -- データ ------------------------------------------ */
+    body.append(el("hr","hr"));
     const eb2 = el("div","eyebrow"); eb2.append(el("span",null,"データ")); body.append(eb2);
     body.append(hint(REMOTE
       ? `データは<b>共有スプレッドシート</b>に保存されます。閲覧できる人は全員が追加・編集できます。${S.me ? "<br>あなた: <b>"+esc(S.me)+"</b>" : ""}`
-      : `<b>お試しモード</b>で動いています。データはこのブラウザの中だけに保存され、他の人とは共有されません。共有するには Apps Script 版を使ってください。`));
+      : `<b>お試しモード</b>で動いています。データはこのブラウザの中だけに保存され、他の人とは共有されません。`));
 
-    const g = el("div"); g.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px";
+    const g2 = el("div"); g2.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:12px";
     const cp = el("button","btn sm","JSONをコピー");
     cp.addEventListener("click", async () => {
       const txt = JSON.stringify({ categories: S.categories, records: S.records }, null, 2);
       try { await navigator.clipboard.writeText(txt); toast("クリップボードにコピーしました"); }
       catch(e){ out.style.display = "block"; out.value = txt; out.select(); toast("手動でコピーしてください"); }
     });
-    g.append(cp); body.append(g);
+    g2.append(cp); body.append(g2);
     const out = el("textarea","inp"); out.style.display = "none"; out.rows = 6; out.readOnly = true; body.append(out);
 
-    body.append(el("hr","hr"));
-
-    const del = el("button","btn danger wide", `カテゴリ「${C.name}」を削除`);
-    del.addEventListener("click", () => {
-      if (S.categories.length <= 1){ toast("最後のカテゴリは削除できません"); return; }
-      const n = S.records.filter(r => r.categoryId === C.id).length;
-      if (!confirm(`「${C.name}」と、その記録 ${n} 件をすべて削除します。元に戻せません。`)) return;
-      mutate(() => api.deleteCategory(C.id), "削除しました").then(ok => {
-        if (!ok) return;
-        activeCat = S.categories[0] ? S.categories[0].id : null;
-        draft = null; cmpSel = []; closeSheet(); renderAll();
+    /* -- 削除（既存カテゴリのみ） ------------------------- */
+    if (!isNew){
+      body.append(el("hr","hr"));
+      const del = el("button","btn danger wide", `カテゴリ「${base.name}」を削除`);
+      del.addEventListener("click", () => {
+        if (S.categories.length <= 1){ toast("最後のカテゴリは削除できません"); return; }
+        const n = S.records.filter(r => r.categoryId === C.id).length;
+        if (!confirm(`「${base.name}」と、その記録 ${n} 件をすべて削除します。元に戻せません。`)) return;
+        mutate(() => api.deleteCategory(C.id), "削除しました").then(ok => {
+          if (!ok) return;
+          dirty = false;
+          activeCat = S.categories[0] ? S.categories[0].id : null;
+          draft = null; cmpSel = []; closeSheet(true); renderAll();
+        });
       });
-    });
-    body.append(del);
+      body.append(del);
+    }
   });
 }
 
